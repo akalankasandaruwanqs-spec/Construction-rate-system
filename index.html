@@ -120,7 +120,7 @@ ul.ai{margin:8px 0 0;padding-left:18px;font-size:13px}
 </head>
 <body>
 <div id="login"><div class="lbox"><h2>Construction Rate System</h2><div class="mut">Please log in to continue.</div><input id="lu" placeholder="Username" autocomplete="username"><input id="lp" type="password" placeholder="Password" autocomplete="current-password"><button class="pri" id="lgo">Log in</button><div class="msg" id="lmsg" style="color:var(--dg);font-size:13px;min-height:18px"></div><div class="mut">Example login: admin / admin123</div></div></div>
-<nav class="tabs"><button class="tab on" data-tab="rates">Rate Analysis</button><button class="tab" data-tab="mats">Material Prices</button><button class="tab" data-tab="area">Per m² Rate</button><button class="tab" data-tab="boq">BOQ Pricing</button><button class="tab" data-tab="doc">QS Documents</button><button class="tab" data-tab="set">Settings</button><span style="flex:1"></span><span class="mut" id="lwho" style="align-self:center"></span><button id="lout" style="margin-bottom:4px">Log out</button></nav>
+<nav class="tabs"><button class="tab on" data-tab="rates">Rate Analysis</button><button class="tab" data-tab="mats">Material Prices</button><button class="tab" data-tab="area">Per m² Rate</button><button class="tab" data-tab="boq">BOQ Pricing</button><button class="tab" data-tab="doc">QS Documents</button><button class="tab" data-tab="set">Settings</button><span style="flex:1"></span><span class="mut" id="cstat" style="align-self:center;font-size:12px"></span><span class="mut" id="lwho" style="align-self:center"></span><button id="lout" style="margin-bottom:4px">Log out</button></nav>
 <div class="app" id="tabRates">
 <aside>
 <h1>Rate Library</h1>
@@ -201,8 +201,8 @@ ul.ai{margin:8px 0 0;padding-left:18px;font-size:13px}
 <div class="bar"><button class="pri" id="sbk">Download backup</button><label class="mut">Restore from backup <input id="srs" type="file"></label></div>
 <h3>2. Cloud storage (optional, free Supabase account)</h3>
 <div class="mut">Keeps your data and QS Documents on the cloud so every device sees the same data. Create a free project at supabase.com, run the setup SQL below in its SQL editor, then paste the Project URL and the anon public key here.</div>
-<div class="bar"><input id="surl" placeholder="Project URL, e.g. https://xxxx.supabase.co" style="min-width:280px"><input id="sck" type="password" placeholder="anon public key" style="min-width:240px"><button class="pri" id="ssv">Save and reload</button></div>
-<div class="bar"><button id="sup">Upload this browser's data to cloud</button><button id="sdn">Load cloud data to this browser</button></div>
+<div class="bar"><input id="surl" placeholder="Project URL, e.g. https://xxxx.supabase.co" style="min-width:280px"><input id="sck" type="password" placeholder="Publishable key (sb_publishable_…) or anon key" style="min-width:240px"><button class="pri" id="ssv">Save and reload</button></div>
+<div class="bar"><button id="sup">Upload this browser's data to cloud</button><button id="sdn">Load cloud data to this browser</button><button id="stst">Test connection</button></div>
 <details><summary class="mut">Setup SQL (run once in Supabase → SQL editor)</summary><pre>create table if not exists kv(key text primary key, value jsonb, updated_at timestamptz default now());
 create table if not exists qsdocs(id text primary key, data jsonb);
 alter table kv enable row level security;
@@ -225,13 +225,13 @@ const KEYS=["rateSys1","matPrice1","areaRate1","boqPrice1"];
 const rd=k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}};
 const cfg=()=>{const c=rd("qsCloud");return c&&c.url&&c.key?c:null};
 const U=c=>c.url.replace(/\/$/,"");
-const H=(c,x)=>Object.assign({apikey:c.key,Authorization:"Bearer "+c.key},x||{});
+const H=(c,x)=>Object.assign({apikey:c.key},c.key.indexOf("eyJ")===0?{Authorization:"Bearer "+c.key}:{},x||{});
 const orig=Storage.prototype.setItem;
 function pull(){
  const c=cfg();if(!c)return false;
  try{
   const x=new XMLHttpRequest();x.open("GET",U(c)+"/rest/v1/kv?select=key,value",false);
-  x.setRequestHeader("apikey",c.key);x.setRequestHeader("Authorization","Bearer "+c.key);x.send();
+  x.setRequestHeader("apikey",c.key);if(c.key.indexOf("eyJ")===0)x.setRequestHeader("Authorization","Bearer "+c.key);x.send();
   if(x.status!==200)return false;
   JSON.parse(x.responseText).forEach(r=>{if(KEYS.includes(r.key))orig.call(localStorage,r.key,JSON.stringify(r.value))});
   return true;
@@ -241,12 +241,17 @@ async function push(){
  const c=cfg();if(!c)throw new Error("Cloud is not set up.");
  const rows=KEYS.map(k=>({key:k,value:rd(k)})).filter(r=>r.value);
  const r=await fetch(U(c)+"/rest/v1/kv",{method:"POST",headers:H(c,{"Content-Type":"application/json",Prefer:"resolution=merge-duplicates"}),body:JSON.stringify(rows)});
- if(!r.ok)throw new Error("Upload failed ("+r.status+"). Check the setup SQL.");
+ if(!r.ok)throw new Error("Upload failed ("+r.status+"): "+(await r.text()).slice(0,200));
 }
 let t=null;
-Storage.prototype.setItem=function(k,v){orig.call(this,k,v);if(this===localStorage&&KEYS.includes(k)&&cfg()){clearTimeout(t);t=setTimeout(()=>push().catch(()=>{}),1500)}};
-window.__cloud={keys:KEYS,cfg:cfg,pull:pull,push:push};
-pull();
+const stat=(m,bad)=>{const e=document.getElementById("cstat");if(e){e.textContent=m;e.style.color=bad?"var(--dg)":""}};
+async function sync(){
+ try{stat("Saving to cloud…");await push();orig.call(localStorage,"qsDirty","0");stat("Cloud: saved ✓")}
+ catch(e){stat("Cloud save failed",true);console.warn(e)}
+}
+Storage.prototype.setItem=function(k,v){orig.call(this,k,v);if(this===localStorage&&KEYS.includes(k)&&cfg()){orig.call(this,"qsDirty","1");clearTimeout(t);t=setTimeout(sync,1200)}};
+window.__cloud={keys:KEYS,cfg:cfg,pull:()=>{const ok=pull();if(ok)orig.call(localStorage,"qsDirty","0");return ok},push:async()=>{await push();orig.call(localStorage,"qsDirty","0");stat("Cloud: saved ✓")}};
+if(cfg()){if(localStorage.getItem("qsDirty")==="1"){stat("Saving to cloud…");setTimeout(sync,800)}else{const ok=pull();stat(ok?"Cloud: loaded ✓":"Cloud: cannot load",!ok)}}
 if(window.claude)return;
 const base=()=>cfg();
 const downloads={save:async o=>{const b=o.data instanceof Blob?o.data:new Blob([o.data]);const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=o.filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}};
@@ -944,6 +949,7 @@ $("rs").addEventListener("change",async e=>{
 });
 $("sv").addEventListener("click",()=>{
  const url=$("url").value.trim(),key=$("ck").value.trim();
+ if(url&&!/^https:\/\/[a-z0-9]+\.supabase\.co\/?$/i.test(url)){say("The URL must look like https://xxxx.supabase.co (the Supabase Project URL, not the GitHub link).");return}
  if(!url||!key){localStorage.removeItem("qsCloud");say("Cloud settings removed. Reloading…")}
  else{localStorage.setItem("qsCloud",JSON.stringify({url:url,key:key}));say("Saved. Reloading…")}
  setTimeout(()=>location.reload(),700);
@@ -955,6 +961,15 @@ $("dn").addEventListener("click",()=>{
  if(!C.cfg()){say("Save the cloud settings first.");return}
  say(C.pull()?"Cloud data loaded. Reloading…":"Could not load cloud data. Check the setup SQL.");
  setTimeout(()=>location.reload(),900);
+});
+$("tst").addEventListener("click",async()=>{
+ const c=C.cfg();if(!c){say("Save the cloud settings first.");return}
+ try{
+  const r=await fetch(c.url.replace(/\/$/,"")+"/rest/v1/kv?select=key",{headers:{apikey:c.key}});
+  const t=await r.text();
+  if(r.ok){const j=JSON.parse(t);say("Connection OK. Saved on cloud: "+(j.map(x=>x.key).join(", ")||"nothing yet")+".")}
+  else say("Connection failed ("+r.status+"): "+t.slice(0,200));
+ }catch(e){say("Cannot reach Supabase. Please check the Project URL.")}
 });
 $("aisv").addEventListener("click",()=>{const v=$("ai").value.trim();if(!v){say("Enter your API key.");return}localStorage.setItem("qsAiKey",v);$("ai").value="";say("AI key saved on this browser.")});
 $("aiclr").addEventListener("click",()=>{localStorage.removeItem("qsAiKey");say("AI key removed.")});
