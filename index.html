@@ -116,6 +116,10 @@ ul.ai{margin:8px 0 0;padding-left:18px;font-size:13px}
 #tabSet .bar input[type=file]{width:auto}
 #tabSet pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px;font-size:12px;overflow-x:auto}
 #tabSet[hidden]{display:none}
+
+/* Website version: AI features, QS Documents and username display are hidden */
+[data-tab="doc"],#tabDoc,#saiwrap,#lwho,.card.b,#tabMats #mchk,#tabMats #mmsg,#tabMats [data-a="m_addAI"],#tabBoq [data-a="b_ai"],#tabBoq [data-a="b_ai1"],#tabBoq th:nth-child(7),#tabBoq td:nth-child(7),#tabBoq option[value="ai"]{display:none!important}
+@media(min-width:761px){.cards{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
@@ -142,7 +146,7 @@ ul.ai{margin:8px 0 0;padding-left:18px;font-size:13px}
 </div>
 <div id="tabMats" hidden>
 <h1>Material Price List</h1>
-<div class="mut">Example prices are indicative only. Edit them, or press “Check Material Prices” to look up current prices.</div>
+<div class="mut">Example prices are indicative only. Edit them with your own prices.</div>
 <div class="bar">
 <input id="mq" placeholder="Search material…">
 <select id="mcat"></select>
@@ -179,7 +183,7 @@ ul.ai{margin:8px 0 0;padding-left:18px;font-size:13px}
 </div>
 <div id="tabBoq" hidden>
 <h1>BOQ Pricing</h1>
-<div class="mut">Upload your BOQ without rates (Excel or CSV with item no., description, unit and quantity). Rates are added automatically: from your previous data where available (remark: Previous data), otherwise an AI generated rate (remark: AI generated). Then download the priced BOQ.</div>
+<div class="mut">Upload your BOQ without rates (Excel or CSV with item no., description, unit and quantity). Rates are added automatically from your previous data (remark: Previous data). For other items choose Manual in the Use column and type the rate. Then download the priced BOQ.</div>
 <div class="bar"><input id="bfile" type="file"><button class="pri" data-a="b_auto">Auto price BOQ</button><button data-a="b_prev">Previous data only</button><button data-a="b_ai">AI rates for all items</button><button class="pri" data-a="b_exp">Download priced BOQ</button><button class="danger" data-a="b_clear" id="bclear">Clear BOQ</button></div>
 <div class="bar"><input id="bnd" placeholder="Add item manually: description" style="width:280px"><input id="bnu" placeholder="Unit" style="width:80px"><input id="bnq" type="number" step="any" placeholder="Qty" style="width:90px"><button data-a="b_add">+ Add BOQ item</button></div>
 <div class="msg" id="bmsg"></div>
@@ -200,7 +204,7 @@ ul.ai{margin:8px 0 0;padding-left:18px;font-size:13px}
 <div class="mut">Saves all your data (rates, materials, per m² projects, BOQ) to a file, and restores it on any device.</div>
 <div class="bar"><button class="pri" id="sbk">Download backup</button><label class="mut">Restore from backup <input id="srs" type="file"></label></div>
 <h3>2. Cloud storage (optional, free Supabase account)</h3>
-<div class="mut">Keeps your data and QS Documents on the cloud so every device sees the same data. Create a free project at supabase.com, run the setup SQL below in its SQL editor, then paste the Project URL and the anon public key here.</div>
+<div class="mut">This website is already connected to your cloud storage, so you do not need to enter these details on other devices. Keeps your data and QS Documents on the cloud so every device sees the same data. Create a free project at supabase.com, run the setup SQL below in its SQL editor, then paste the Project URL and the anon public key here.</div>
 <div class="bar"><input id="surl" placeholder="Project URL, e.g. https://xxxx.supabase.co" style="min-width:280px"><input id="sck" type="password" placeholder="Publishable key (sb_publishable_…) or anon key" style="min-width:240px"><button class="pri" id="ssv">Save and reload</button></div>
 <div class="bar"><button id="sup">Upload this browser's data to cloud</button><button id="sdn">Load cloud data to this browser</button><button id="stst">Test connection</button></div>
 <details><summary class="mut">Setup SQL (run once in Supabase → SQL editor)</summary><pre>create table if not exists kv(key text primary key, value jsonb, updated_at timestamptz default now());
@@ -223,7 +227,8 @@ window.__inClaude=!!window.claude;
 (function(){
 const KEYS=["rateSys1","matPrice1","areaRate1","boqPrice1"];
 const rd=k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}};
-const cfg=()=>{const c=rd("qsCloud");return c&&c.url&&c.key?c:null};
+const DEF={url:"https://kzwbufozpchyabtoitim.supabase.co",key:"sb_publishable_Xn6Sk8a7ihn3y--_BuIANA_5j5mUPjs"};
+const cfg=()=>{const c=rd("qsCloud");return c&&c.url&&c.key?c:DEF};
 const U=c=>c.url.replace(/\/$/,"");
 const H=(c,x)=>Object.assign({apikey:c.key},c.key.indexOf("eyJ")===0?{Authorization:"Bearer "+c.key}:{},x||{});
 const orig=Storage.prototype.setItem;
@@ -761,9 +766,9 @@ async function autoPrice(){
  if(!B.rows.length){say("Upload a BOQ first.");return}
  fillPrev();
  const rest=B.rows.filter(r=>!r.head&&!(r.prev>0)&&r.ai==null);
- if(rest.length)await askAI(rest);
+ /* AI is turned off in this version */
  const real=B.rows.filter(r=>!r.head),p=real.filter(r=>r.use==="prev").length,a=real.filter(r=>r.use==="ai").length;
- say(`Done: ${p} from previous data, ${a} AI generated, ${real.length-p-a} not priced. Review the rates, then download the priced BOQ.`);
+ say(`Done: ${p} priced from previous data, ${real.length-p-a} not priced yet (choose Manual and type the rate). Then download the priced BOQ.`);
 }
 async function exportX(){
  if(!B.rows.length){say("Nothing to export.");return}
